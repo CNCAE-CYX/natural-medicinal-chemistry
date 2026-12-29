@@ -111,3 +111,14 @@ body:has(dialog[open]){overflow:hidden}
 @media(max-width:570px){.hero:before{background-size:auto 80%;width:45%;background-position:79% 0}.hero{background:var(--paper)}.hero h1{font-size:clamp(21px,6.7vw,29px)}.hero .overline{font-size:11px}.primary{padding:0 15px}.fact{line-height:1.75}}
 @media(max-width:360px){.tabs{gap:8px}.tabs button{font-size:12px}.actions .arrows button{font-size:11px}.actions .arrows button svg{display:none}.actions .primary{padding:0 8px}.tabs em{display:none}.switch button{padding:0 5px}.tools .foldbtn{font-size:11px}.switch button svg{display:none}.actions{padding:10px}.bar>span{gap:4px;font-size:12px}}
 @media(min-width:821px){.aslist .bud{padding:0 16px}.root{animation-duration:.25s}.window{animation:fade .32s ease-out}}
+.lessonmodal .source:first-of-type:after{display:none}
+.source .enlarge{margin-left:auto;font-size:12px;gap:4px;color:var(--green);padding:4px 0}
+.source .enlarge:hover{text-decoration:underline}
+.preview span{display:none}
+@media(min-width:821px) and (max-width:1100px){.hero:before{height:100%;background-size:auto 100%;mask-image:linear-gradient(90deg,transparent 1%,#000 31%)}}
+@container (max-width:875px){
+ .twig .bud[data-id=q3]{gap:4px;font-size:12px}
+ .twig .bud[data-id=q3] .status{width:10px;height:10px}
+}
+@media(max-width:820px){.twig .bud[data-id=q3]{font-size:14px;gap:8px}.twig .bud[data-id=q3] .status{width:12px;height:12px}}
+@media(max-width:360px){.twig .bud[data-id=q3]{font-size:13px}}

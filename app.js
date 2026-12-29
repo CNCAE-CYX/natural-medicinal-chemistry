@@ -124,7 +124,7 @@ function goChapter(ci){
  state.ci=ci;save();screen='map';scale=1;pan=[0,0];focus=menu=false;collapsed.clear();render();window.scrollTo(0,0)
 }
 function sources(p){
- return `<p class="source">${ico('BookOpen',15)}课件《${p.src}》第 ${p.page} 页</p>`+(p.note?`<p class="source">${ico('NotebookPen',15)}复习笔记《天药总结 ${chapters[p.ci].note} · ${p.ci===9?'糖和糖苷':chapters[p.ci].name}》第 ${p.note} 页</p>`:'')
+ return `<p class="source">${ico('BookOpen',15)}课件《${p.src}》第 ${p.page} 页<button class="enlarge" data-act="zoom" data-src="fig/${p.id}.webp">${ico('ZoomIn',14)}放大</button></p>`+(p.note?`<p class="source">${ico('NotebookPen',15)}复习笔记《天药总结 ${chapters[p.ci].note} · ${p.ci===9?'糖和糖苷':chapters[p.ci].name}》第 ${p.note} 页</p>`:'')
 }
 function learnText(p){
  return `<div class="lesson"><h2>${p.name}</h2><p class="lead">${p.lead}</p>${p.text.map((t,i)=>{let pair=t.split('｜');return `<div class="fact"><i>${i+1}</i><div>${pair.length>1?'<strong>'+pair[0]+'</strong>':''}${pair.at(-1)}</div></div>`}).join('')}</div>`

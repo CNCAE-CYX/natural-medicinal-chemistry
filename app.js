@@ -114,9 +114,10 @@ function pointHTML(p,k){
    </div></div>
  </div>`;
 }
+const DIRS=['up','right','down','left'];
 function twig(b,j){
  const closed=collapsed.has(j);
- return `<section class="twig b${j} ${closed?'closed':''}" data-i="${j}">
+ return `<section class="twig b${j} ${closed?'closed':''}" data-i="${j}" data-dir="${DIRS[j%4]}">
  <button class="branch" data-act="branch" data-i="${j}" aria-expanded="${!closed}">${ico(symbols[b.icon],19)}<span>${b.name}</span><span class="toggle">${ico(closed?'Plus':'Minus',13)}</span></button>
  <div class="buds" ${closed?'inert':''}><div>${b.items.map(pointHTML).join('')}</div></div></section>`;
 }
@@ -172,39 +173,37 @@ function transform(reset=false){
  }
 }
 
-// Radial Divergent Mind Map Layout (发散式思维导图布局引擎)
-// Ring 0: Central chapter medallion
-// Ring 1: 4 main branches radiating into 4 quadrants
-// Ring 2: 12 knowledge points fanning outward along 12 radial spokes
-// Ring 3: Curated categorized terminal sub-points fanning radially outward with collision-free spacing
+// True 360-degree Center-Radiating Mind Map Layout (正四向中心发散式思维导图)
+// Center (0,0) -> Ring 1: 4 branches radiating UP (b0), RIGHT (b1), DOWN (b2), LEFT (b3)
+// -> Ring 2: 12 knowledge points fanning outward in 4 radial arcs around the center
+// -> Ring 3: Terminal categorized sub-points radiating further outward in each sector's direction
 function draw(animate=false){
  const tree=$('.tree'),w=$('.window');
  if(!tree||!desktopTree())return;
  const groups=[...tree.querySelectorAll('.twig')],root=tree.querySelector('.root'),svg=tree.querySelector('.lines');
  const openPoints=chapter().items.filter(p=>expanded(p));
- const openCount=openPoints.length;
- const anyOpen=openCount>0;
+ const anyOpen=openPoints.length>0;
 
- const vw=Math.max(760,w.clientWidth-8);
- const vh=Math.max(460,w.clientHeight-8);
+ const vw=Math.max(780,w.clientWidth-8);
+ const vh=Math.max(500,w.clientHeight-8);
 
  // Node dimensions
- const rw=anyOpen?132:Math.max(122,Math.min(144,vw*0.125));
- const gw=anyOpen?124:Math.max(114,Math.min(134,vw*0.115));
- const pw=anyOpen?156:Math.max(146,Math.min(176,vw*0.15));
- const ph=42;
- const tw=232;
+ const rw=132, rh=92;
+ const gw=128, gh=48;
+ const pw=158, ph=42;
+ const tw=228;
 
  tree.classList.toggle('deep',anyOpen);
- tree.style.setProperty('--point-size',anyOpen?'13.5px':'14px');
+ tree.style.setProperty('--point-size','13.5px');
  tree.style.setProperty('--tip-size','12.5px');
  tree.style.setProperty('--group-size','14.5px');
  tree.style.setProperty('--root-size','17.5px');
  tree.style.setProperty('--tw',tw+'px');
 
- // Measure actual tip heights before placing so multi-line tips never collide
+ // Measure actual tip heights
  const groupData=groups.map((g,j)=>{
   const closed=collapsed.has(j);
+  const dir=DIRS[j%4];
   const rows=[...g.querySelectorAll('.point')].map((point,k)=>{
    const p=lookup[point.dataset.point];
    const open=expanded(p);
@@ -213,119 +212,113 @@ function draw(animate=false){
    const hs=open?tips.map(t=>Math.max(30,t.offsetHeight)):[];
    const gapY=6;
    const span=hs.length?hs.reduce((s,h)=>s+h,0)+gapY*(hs.length-1):0;
-   return {p,k,open,joint,tips,hs,span,gapY};
+   return {p,k,open,joint,tips,hs,span,gapY,tipPos:[]};
   });
-  return {j,closed,br:g.querySelector('.branch'),rows};
+  return {j,dir,closed,br:g.querySelector('.branch'),rows,anyOpen:rows.some(r=>r.open)};
  });
 
- // Radial spoke angles (degrees; 0=right, -90=up, +90=down, 180=left)
- // b0: Top-Left, b1: Top-Right, b2: Bottom-Left, b3: Bottom-Right
- const branchDeg=[-146,-34,146,34];
- const pointDeg=[
-  [-120,-146,-170], // b0 top-left
-  [-60,-34,-10],    // b1 top-right
-  [170,146,120],    // b2 bottom-left
-  [10,34,60]        // b3 bottom-right
+ // Check expansion per sector so layout stays compact when collapsed and spacious when expanded
+ const topOpen=!groupData[0].closed&&groupData[0].anyOpen;
+ const rightOpen=!groupData[1].closed&&groupData[1].anyOpen;
+ const botOpen=!groupData[2].closed&&groupData[2].anyOpen;
+ const leftOpen=!groupData[3].closed&&groupData[3].anyOpen;
+ const horizOpen=rightOpen||leftOpen;
+ const vertOpen=topOpen||botOpen;
+
+ // Ring 1 & Ring 2 radii (relative to center 0,0)
+ const r1Y=vertOpen?146:132;
+ const r1X=horizOpen?225:195;
+
+ // Compute vertical clearance needed by right/left sectors so top/bottom never collide with them
+ const sideMinHalfH=(g)=>{
+  if(g.closed)return 60;
+  const hs=g.rows.map(r=>r.open?Math.max(ph,r.span):ph);
+  const total=hs.reduce((a,b)=>a+b,0)+24*(hs.length-1);
+  return Math.max(135,total/2+24);
+ };
+ const sideHalfH=Math.max(sideMinHalfH(groupData[1]),sideMinHalfH(groupData[3]));
+
+ // Place Ring 1 branches on 4 cardinal axes around center (0,0)
+ const branchPos=[
+  {x:0, y:-r1Y},      // b0: UP
+  {x:r1X, y:0},       // b1: RIGHT
+  {x:0, y:r1Y},       // b2: DOWN
+  {x:-r1X, y:0}       // b3: LEFT
  ];
- const rad=d=>d*Math.PI/180;
 
- // Dynamic radial ring radii based on viewport and expansion state
- const sideOpen=[0,1].map(side=>groupData.some(g=>g.j%2===side&&g.rows.some(r=>r.open)));
- const rx1=anyOpen?205:Math.max(165,Math.min(220,vw*0.185));
- const ry1=anyOpen?155:Math.max(115,Math.min(150,vh*0.26));
- const rx2=anyOpen?425:Math.max(345,Math.min(450,vw*0.375));
- const ry2=anyOpen?310:Math.max(215,Math.min(275,vh*0.44));
+ // Ensure top/bottom Ring 2 sits cleanly outside both Ring 1 and the side sectors' upper/lower edges
+ const r2YBase=Math.max(r1Y+118, sideHalfH+36);
+ const r2YTop=topOpen?Math.max(r2YBase,268):r2YBase;
+ const r2YBot=botOpen?Math.max(r2YBase,268):r2YBase;
+ const topSpreadX=topOpen?262:198;
+ const botSpreadX=botOpen?262:198;
 
- // Initial canvas center (will normalize bounding box after placement)
- let cx=0, cy=0;
- const placedBranches=[];
- const allPoints=[];
+ // Ensure left/right Ring 2 sits cleanly outside both Ring 1 and top/bottom outer arc edges
+ const r2XBase=Math.max(r1X+195, (vertOpen?topSpreadX+tw/2:topSpreadX+pw/2)+60);
+ const r2XRight=r2XBase;
+ const r2XLeft=r2XBase;
 
+ // Place Ring 2 knowledge points and Ring 3 terminal sub-points for each of the 4 sectors
  groupData.forEach((g,j)=>{
-  const dir=j%2?1:-1; // -1 left, +1 right
-  const bRad=rad(branchDeg[j]);
-  const bx=cx+rx1*Math.cos(bRad);
-  const by=cy+ry1*Math.sin(bRad);
-  placedBranches[j]={x:bx,y:by,dir,ang:bRad};
-
-  g.rows.forEach((r,k)=>{
-   const pRad=rad(pointDeg[j][k]);
-   const px=cx+rx2*Math.cos(pRad);
-   const py=cy+ry2*Math.sin(pRad);
-   r.dir=dir;
-   r.ang=pRad;
-   r.x=px;
-   r.y=py;
-   r.boxH=r.open?Math.max(ph,r.span):ph;
-   allPoints.push({g,r,j,k,dir});
-  });
- });
-
- // Vertical de-overlapping pass per side (left side: j=0,2; right side: j=1,3)
- // Preserves radial arc x-positions while guaranteeing zero vertical overlap between expanded fans
- for(const dir of [-1,1]){
-  const sideRows=allPoints.filter(o=>o.dir===dir&&!o.g.closed).sort((a,b)=>a.r.y-b.r.y);
-  const minPad=18;
-  // Push apart overlapping neighbors symmetrically
-  for(let iter=0;iter<14;iter++){
-   let moved=false;
-   for(let i=0;i<sideRows.length-1;i++){
-    const a=sideRows[i].r, b=sideRows[i+1].r;
-    const need=(a.boxH+b.boxH)/2+minPad;
-    const diff=b.y-a.y;
-    if(diff<need){
-     const push=(need-diff)/2;
-     a.y-=push; b.y+=push; moved=true;
-    }
-   }
-   if(!moved)break;
-  }
-  // Re-center this side vertically around cy=0 so top and bottom stay balanced
-  if(sideRows.length){
-   const minY=Math.min(...sideRows.map(o=>o.r.y-o.r.boxH/2));
-   const maxY=Math.max(...sideRows.map(o=>o.r.y+o.r.boxH/2));
-   const shift=-(minY+maxY)/2;
-   sideRows.forEach(o=>{o.r.y+=shift});
-  }
- }
-
- // Re-align each branch y softly toward the midpoint of its 3 points (while keeping radial feel)
- groupData.forEach((g,j)=>{
-  if(g.closed)return;
-  const midY=(g.rows[0].y+g.rows[2].y)/2;
-  placedBranches[j].y=placedBranches[j].y*0.35+midY*0.65;
- });
-
- // Place terminal sub-points radially outward from each expanded point
- const tipGapX=46;
- groupData.forEach((g,j)=>{
-  const dir=j%2?1:-1;
-  g.rows.forEach(r=>{
-   r.tipPos=[];
-   if(!r.open||g.closed)return;
-   const txBase=r.x+dir*(pw/2+tipGapX+tw/2);
-   let y=r.y-r.span/2;
-   const n=r.tips.length;
-   r.tips.forEach((tip,i)=>{
-    const ty=y+r.hs[i]/2;
-    // Slight outward radial curve offset for top/bottom tips in the fan
-    const norm=n>1?((i/(n-1))*2-1):0; // -1..+1
-    const arcX=txBase-dir*(Math.abs(norm)*10);
-    r.tipPos.push({x:arcX,y:ty,h:r.hs[i]});
-    y+=r.hs[i]+r.gapY;
+  const dir=g.dir;
+  if(dir==='up'||dir==='down'){
+   const sign=dir==='up'?-1:1;
+   const spreadX=dir==='up'?topSpreadX:botSpreadX;
+   const r2Y=dir==='up'?r2YTop:r2YBot;
+   // 3 points fanning in an outward radial arc (left, center-outer, right)
+   const xs=[-spreadX, 0, spreadX];
+   const arcOffsets=[22, -18, 22]; // middle point pushes slightly further outward for true circular arc
+   g.rows.forEach((r,k)=>{
+    r.x=xs[k];
+    r.y=sign*(r2Y-arcOffsets[k]);
+    if(!r.open||g.closed)return;
+    // Fan terminal sub-points FURTHER OUTWARD (upward for UP, downward for DOWN)
+    const startGap=28;
+    let cursor=r.y+sign*(ph/2+startGap);
+    r.tips.forEach((tip,i)=>{
+     const h=r.hs[i];
+     const ty=cursor+sign*(h/2);
+     r.tipPos.push({x:r.x, y:ty, h});
+     cursor+=sign*(h+r.gapY);
+    });
    });
-  });
+  }else{
+   const sign=dir==='right'?1:-1;
+   const r2X=dir==='right'?r2XRight:r2XLeft;
+   // 3 points fanning in an outward radial arc (top, center-outer, bottom)
+   const hs=g.rows.map(r=>r.open?Math.max(ph,r.span):ph);
+   const gap=22;
+   const totalH=hs.reduce((a,b)=>a+b,0)+gap*(hs.length-1);
+   const baseSpan=Math.max(totalH, 210);
+   let curY=-baseSpan/2;
+   const arcOffsets=[-24, 18, -24];
+   g.rows.forEach((r,k)=>{
+    const slot=hs[k]+(baseSpan-totalH)/3;
+    r.y=curY+slot/2;
+    r.x=sign*(r2X+arcOffsets[k]);
+    curY+=slot+gap;
+    if(!r.open||g.closed)return;
+    // Fan terminal sub-points FURTHER OUTWARD (rightward for RIGHT, leftward for LEFT)
+    const tx=r.x+sign*(pw/2+42+tw/2);
+    let y=r.y-r.span/2;
+    r.tips.forEach((tip,i)=>{
+     const h=r.hs[i];
+     r.tipPos.push({x:tx, y:y+h/2, h});
+     y+=h+r.gapY;
+    });
+   });
+  }
  });
 
- // Compute bounding box of all visible nodes
- let minX=-rw/2, maxX=rw/2, minY=-55, maxY=55;
+ // Compute tight bounding box of all visible nodes
+ let minX=-rw/2, maxX=rw/2, minY=-rh/2, maxY=rh/2;
  const include=(x,y,ew,eh)=>{
   minX=Math.min(minX,x-ew/2);maxX=Math.max(maxX,x+ew/2);
   minY=Math.min(minY,y-eh/2);maxY=Math.max(maxY,y+eh/2);
  };
  groupData.forEach((g,j)=>{
-  const b=placedBranches[j];
-  include(b.x,b.y,gw,52);
+  const b=branchPos[j];
+  include(b.x,b.y,gw,gh);
   if(g.closed)return;
   g.rows.forEach(r=>{
    include(r.x,r.y,pw,ph);
@@ -333,15 +326,14 @@ function draw(animate=false){
   });
  });
 
- const padX=42, padY=36;
+ const padX=44, padY=40;
  const contentW=maxX-minX+padX*2;
  const contentH=maxY-minY+padY*2;
  const W=Math.max(vw,contentW);
  const H=Math.max(vh,contentH);
- // Center the layout inside (W, H)
  const ox=(W-(maxX-minX))/2-minX;
  const oy=(H-(maxY-minY))/2-minY;
- const rcx=cx+ox, rcy=cy+oy;
+ const rcx=ox, rcy=oy;
 
  tree.style.width=W+'px';
  tree.style.height=H+'px';
@@ -354,44 +346,79 @@ function draw(animate=false){
   if(eh)el.style.setProperty('--nh',eh.toFixed(1)+'px');
  };
 
- pos(root,rcx,rcy,rw);
+ pos(root,rcx,rcy,rw,rh);
 
- // Build organic radial SVG paths + faint concentric radial guide rings
- let html=`<g class="guides"><ellipse cx="${rcx.toFixed(1)}" cy="${rcy.toFixed(1)}" rx="${rx1.toFixed(1)}" ry="${ry1.toFixed(1)}"/><ellipse cx="${rcx.toFixed(1)}" cy="${rcy.toFixed(1)}" rx="${rx2.toFixed(1)}" ry="${ry2.toFixed(1)}"/></g>`;
+ // Concentric radial guide rings centered on root
+ const ring2Rx=(r2XRight+r2XLeft)/2;
+ const ring2Ry=(r2YTop+r2YBot)/2;
+ let html=`<g class="guides">
+  <ellipse cx="${rcx.toFixed(1)}" cy="${rcy.toFixed(1)}" rx="${r1X.toFixed(1)}" ry="${r1Y.toFixed(1)}"/>
+  <ellipse cx="${rcx.toFixed(1)}" cy="${rcy.toFixed(1)}" rx="${ring2Rx.toFixed(1)}" ry="${ring2Ry.toFixed(1)}"/>
+ </g>`;
 
- const radialCurve=(x1,y1,x2,y2,bend=0.45)=>{
-  const dx=x2-x1, dy=y2-y1;
-  return `M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1+dx*bend).toFixed(1)},${(y1+dy*0.12).toFixed(1)} ${(x2-dx*bend).toFixed(1)},${(y2-dy*0.08).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+ const curveV=(x1,y1,x2,y2)=>{
+  const my=(y1+y2)/2;
+  return `M${x1.toFixed(1)},${y1.toFixed(1)} C${x1.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+ };
+ const curveH=(x1,y1,x2,y2)=>{
+  const mx=(x1+x2)/2;
+  return `M${x1.toFixed(1)},${y1.toFixed(1)} C${mx.toFixed(1)},${y1.toFixed(1)} ${mx.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
  };
 
  groupData.forEach((g,j)=>{
-  const b=placedBranches[j];
-  const bx=b.x+ox, by=b.y+oy, dir=b.dir;
-  pos(g.br,bx,by,gw);
+  const dir=g.dir;
+  const b=branchPos[j];
+  const bx=b.x+ox, by=b.y+oy;
+  pos(g.br,bx,by,gw,gh);
 
-  // Root -> Branch thick organic radial spline
-  const rxStart=rcx+dir*(rw/2-4);
-  const ryStart=rcy+(j<2?-12:12);
-  const bxEnd=bx-dir*(gw/2);
-  html+=`<g class="b${j}"><path class="main-ray" d="${radialCurve(rxStart,ryStart,bxEnd,by,0.48)}" stroke-width="2.8"/><g class="fork ${g.closed?'hide':''}">`;
+  // Root -> Branch radial spoke
+  let mainPath='';
+  if(dir==='up')mainPath=curveV(rcx,rcy-rh/2,bx,by+gh/2);
+  else if(dir==='down')mainPath=curveV(rcx,rcy+rh/2,bx,by-gh/2);
+  else if(dir==='right')mainPath=curveH(rcx+rw/2,rcy,bx-gw/2,by);
+  else mainPath=curveH(rcx-rw/2,rcy,bx+gw/2,by);
+
+  html+=`<g class="b${j}"><path class="main-ray" d="${mainPath}" stroke-width="3"/><g class="fork ${g.closed?'hide':''}">`;
 
   g.rows.forEach(r=>{
    const px=r.x+ox, py=r.y+oy;
    pos(r.joint,px,py,pw,ph);
-   // Branch -> Point curved radial ray
-   const bxStart=bx+dir*(gw/2);
-   const pxEnd=px-dir*(pw/2);
-   html+=`<path d="${radialCurve(bxStart,by,pxEnd,py,0.46)}" stroke-width="1.85"/>`;
+
+   // Branch -> Point radial fan curve
+   let pPath='';
+   if(dir==='up')pPath=curveV(bx,by-gh/2,px,py+ph/2);
+   else if(dir==='down')pPath=curveV(bx,by+gh/2,px,py-ph/2);
+   else if(dir==='right')pPath=curveH(bx+gw/2,by,px-pw/2,py);
+   else pPath=curveH(bx-gw/2,by,px+pw/2,py);
+   html+=`<path d="${pPath}" stroke-width="1.9"/>`;
 
    if(!r.open||g.closed)return;
-   const pxStart=px+dir*(pw/2);
-   r.tips.forEach((tip,i)=>{
-    const tp=r.tipPos[i];
-    const tx=tp.x+ox, ty=tp.y+oy;
-    pos(tip,tx,ty);
-    const txEnd=tx-dir*(tw/2);
-    html+=`<path class="leaf-ray" d="${radialCurve(pxStart,py,txEnd,ty,0.5)}" stroke-width="1.35"/>`;
-   });
+   // Point -> Terminal sub-points radiating further outward
+   if(dir==='up'||dir==='down'){
+    const sign=dir==='up'?-1:1;
+    const spineX=px-tw/2-12;
+    const startY=py+sign*(ph/2);
+    const firstTipY=r.tipPos[0].y+oy;
+    const lastTipY=r.tipPos.at(-1).y+oy;
+    // Trunk from point outward edge curving smoothly to vertical spine, then short branches to each tip
+    html+=`<path class="leaf-ray" d="M${px.toFixed(1)},${startY.toFixed(1)} Q${px.toFixed(1)},${(startY+sign*14).toFixed(1)} ${spineX.toFixed(1)},${(startY+sign*18).toFixed(1)} L${spineX.toFixed(1)},${lastTipY.toFixed(1)}" stroke-width="1.4"/>`;
+    r.tips.forEach((tip,i)=>{
+     const tp=r.tipPos[i];
+     const tx=tp.x+ox, ty=tp.y+oy;
+     pos(tip,tx,ty);
+     html+=`<path class="leaf-ray" d="M${spineX.toFixed(1)},${ty.toFixed(1)} L${(tx-tw/2).toFixed(1)},${ty.toFixed(1)}" stroke-width="1.35"/>`;
+    });
+   }else{
+    const sign=dir==='right'?1:-1;
+    const pxStart=px+sign*(pw/2);
+    r.tips.forEach((tip,i)=>{
+     const tp=r.tipPos[i];
+     const tx=tp.x+ox, ty=tp.y+oy;
+     pos(tip,tx,ty);
+     const txEnd=tx-sign*(tw/2);
+     html+=`<path class="leaf-ray" d="${curveH(pxStart,py,txEnd,ty)}" stroke-width="1.35"/>`;
+    });
+   }
   });
   html+='</g></g>';
  });
@@ -400,7 +427,7 @@ function draw(animate=false){
  sizePlane();
  const hint=$('.tiphelp');
  if(hint)hint.innerHTML=w.scrollHeight>w.clientHeight+3||w.scrollWidth>w.clientWidth+3
-  ?ico('Move',14)+' 拖动画布或缩放查看完整发散导图'
+  ?ico('Move',14)+' 拖动画布或缩放浏览完整中心发散导图'
   :ico('Plus',13)+' 点击「＋」向外发散展开末端细分考点';
  if(animate&&motion())svg.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-in'});
 }

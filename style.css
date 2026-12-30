@@ -234,6 +234,20 @@ body:has(dialog[open]){overflow:hidden}
 .radial .root small{font-size:10.5px;letter-spacing:1.5px;opacity:.78;font-weight:450}
 .radial .branch{border-radius:999px;padding:0 16px;box-shadow:0 4px 12px color-mix(in srgb,var(--link) 22%,transparent)}
 .radial .bud{border-radius:12px;padding:0 12px}
+@media(min-width:821px){
+ .canvas:not(.aslist) .radial .twig[data-dir="up"] .toggle,
+ .canvas:not(.aslist) .radial .twig[data-dir="up"] .more{top:0;left:50%}
+ .canvas:not(.aslist) .radial .twig[data-dir="down"] .toggle,
+ .canvas:not(.aslist) .radial .twig[data-dir="down"] .more{top:100%;left:50%}
+ .canvas:not(.aslist) .radial .twig[data-dir="right"] .toggle,
+ .canvas:not(.aslist) .radial .twig[data-dir="right"] .more{top:50%;left:100%}
+ .canvas:not(.aslist) .radial .twig[data-dir="left"] .toggle,
+ .canvas:not(.aslist) .radial .twig[data-dir="left"] .more{top:50%;left:0}
+ .canvas:not(.aslist) .radial .twig[data-dir="up"] .bud,
+ .canvas:not(.aslist) .radial .twig[data-dir="down"] .bud{padding-inline:10px}
+ .canvas:not(.aslist) .radial .twig[data-dir="left"] .bud{padding-left:14px;padding-right:8px}
+ .canvas:not(.aslist) .radial .twig[data-dir="right"] .bud{padding-left:8px;padding-right:14px}
+}
 .chemdot{display:inline-flex;align-items:center;justify-content:center;color:var(--accent);opacity:.82;flex:none;margin-left:1px}
 .chemleg{display:inline-flex;align-items:center;gap:4px;margin-left:10px;color:#5a7567}
 .chemleg svg{color:var(--green)}
